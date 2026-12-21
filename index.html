@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Axinom Multi-DRM Test Player (FairPlay / Widevine)</title>
+  <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.12.6/dist/shaka-player.compiled.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .container { max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 1.2rem; margin: 0 0 10px; color: #38bdf8; }
+    .status-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+    }
+    .badge.ok { border-color: #22c55e; color: #86efac; }
+    .badge.warn { border-color: #f59e0b; color: #fde68a; }
+    video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #94a3b8;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: #94a3b8;
+      margin: 10px 0 4px;
+    }
+    label:first-child { margin-top: 0; }
+    input[type="text"], textarea, select {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+    }
+    textarea { min-height: 80px; resize: vertical; }
+    .row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: #cbd5e1;
+      margin: 0;
+      cursor: pointer;
+    }
+    .btn {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-secondary { background: #475569; color: #fff; }
+    .btn-danger { background: #b91c1c; color: #fff; }
+    .hidden { display: none; }
+    .log-box {
+      background: #020617;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.76rem;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Axinom Multi-DRM Test Player (Shaka Player)</h1>
+
+    <div class="status-bar">
+      <div id="envBadge" class="badge">กำลังตรวจสภาพแวดล้อม...</div>
+      <div id="streamBadge" class="badge">สตรีม: ยังไม่เริ่มเล่น</div>
+    </div>
+
+    <video id="video" controls playsinline></video>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tabFairPlay" type="button">FairPlay (HLS .m3u8 — Safari iOS/Mac)</button>
+      <button class="tab-btn" id="tabWidevine" type="button">Widevine (DASH .mpd — Chrome/Edge/Android)</button>
+    </div>
+
+    <div class="card">
+      <label for="manifestUrl">Manifest URL (<span id="manifestTypeLabel">.m3u8</span>)</label>
+      <input id="manifestUrl" type="text" />
+
+      <label for="licenseUrl">License URL</label>
+      <input id="licenseUrl" type="text" />
+
+      <div id="fairplayOnlyBox">
+        <label for="certUrl">FairPlay Certificate URL (.cer / .der) — หรือวางไฟล์ไว้ใน Repo แล้วใส่ ./certificate.cer</label>
+        <input id="certUrl" type="text" value="https://drm.monomax.me/cert/fairplay/certificate.cer" />
+
+        <label for="certFile">หรือเลือกไฟล์ certificate.cer จากเครื่องโดยตรง (แก้ปัญหา CORS ได้ทันที)</label>
+        <input id="certFile" type="file" accept=".cer,.der,.crt,*/*" />
+
+        <div class="row">
+          <label class="check-inline">
+            <input id="multiKeyFix" type="checkbox" checked />
+            เปิดโหมด Multi-Key Safari (PatchedMediaKeysApple)
+          </label>
+        </div>
+      </div>
+
+      <label for="tokenMode">วิธีส่งโทเค็นไปยัง Axinom License Server</label>
+      <select id="tokenMode">
+        <option value="header">HTTP Header: X-AxDRM-Message (มาตรฐาน)</option>
+        <option value="query">Query String: ?AxDrmMessage=... (ช่วยเลี่ยง CORS Preflight)</option>
+      </select>
+
+      <label for="drmToken">X-AxDRM-Message (JWT Token — บันทึกเฉพาะในเครื่องนี้ ไม่ถูกส่งขึ้น GitHub)</label>
+      <textarea id="drmToken" placeholder="วางค่า drm_token ที่ขึ้นต้นด้วย eyJ... ที่นี่"></textarea>
+
+      <div class="row">
+        <label for="qualitySelect" style="margin:0;">ความละเอียด:</label>
+        <select id="qualitySelect" style="width:auto; min-width:180px;">
+          <option value="auto">Auto</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <button class="btn btn-primary" id="playBtn" type="button">เล่นสตรีม (Load &amp; Play)</button>
+        <button class="btn btn-secondary" id="stopBtn" type="button">หยุด</button>
+        <button class="btn btn-secondary" id="clearLogBtn" type="button">ล้าง Log</button>
+        <button class="btn btn-danger" id="clearTokenBtn" type="button">ลบ Token ที่จำไว้</button>
+      </div>
+    </div>
+
+    <div class="log-box" id="logBox"></div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      fairplay: {
+        label: '.m3u8',
+        manifest: 'https://live-sport-t.monomax.me/v1/01986500fe6b150b585a0500da85/019865179879150b585a0500da88/index.m3u8?aws.manifestfilter=video_codec:h264&manifest_filter=video_codec:H264',
+        license: 'https://32ae89e0.drm-fairplay-licensing.axprod.net/AcquireLicense'
+      },
+      widevine: {
+        label: '.mpd',
+        manifest: 'https://live-sport-t.monomax.me/v1/01986500fe6b150b585a0500da85/019865170023150b5c730395d82f/index.mpd?aws.manifestfilter=video_codec:h264&manifest_filter=video_codec:H264',
+        license: 'https://32ae89e0.drm-widevine-licensing.axprod.net/AcquireLicense'
+      }
+    };
+
+    const STORAGE_KEY_TOKEN = 'axinom_test_drm_token';
+    const video = document.getElementById('video');
+    const logBox = document.getElementById('logBox');
+    const envBadge = document.getElementById('envBadge');
+    const streamBadge = document.getElementById('streamBadge');
+    const manifestUrlEl = document.getElementById('manifestUrl');
+    const licenseUrlEl = document.getElementById('licenseUrl');
+    const certUrlEl = document.getElementById('certUrl');
+    const certFileEl = document.getElementById('certFile');
+    const drmTokenEl = document.getElementById('drmToken');
+    const tokenModeEl = document.getElementById('tokenMode');
+    const multiKeyFixEl = document.getElementById('multiKeyFix');
+    const qualitySelectEl = document.getElementById('qualitySelect');
+    const fairplayOnlyBox = document.getElementById('fairplayOnlyBox');
+    const manifestTypeLabel = document.getElementById('manifestTypeLabel');
+
+    let currentMode = 'fairplay';
+    let player = null;
+
+    shaka.polyfill.installAll();
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString('th-TH', { hour12: false });
+      logBox.textContent += `[${time}] ${msg}\n`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById('tabFairPlay').classList.toggle('active', mode === 'fairplay');
+      document.getElementById('tabWidevine').classList.toggle('active', mode === 'widevine');
+      fairplayOnlyBox.classList.toggle('hidden', mode !== 'fairplay');
+      manifestTypeLabel.textContent = PRESETS[mode].label;
+      manifestUrlEl.value = PRESETS[mode].manifest;
+      licenseUrlEl.value = PRESETS[mode].license;
+      log(`สลับโหมดเป็น: ${mode.toUpperCase()}`);
+    }
+
+    // โหลด Token ที่เคยกรอกไว้จาก localStorage
+    const savedToken = localStorage.getItem(STORAGE_KEY_TOKEN);
+    if (savedToken) drmTokenEl.value = savedToken;
+    drmTokenEl.addEventListener('input', () => {
+      localStorage.setItem(STORAGE_KEY_TOKEN, drmTokenEl.value.trim());
+    });
+
+    // ตรวจสอบ DRM ที่เบราว์เซอร์รองรับและเลือกโหมดเริ่มต้นให้อัตโนมัติ
+    (async function detectEnvironment() {
+      if (!window.isSecureContext) {
+        envBadge.className = 'badge warn';
+        envBadge.textContent = 'ต้องเปิดผ่าน HTTPS (เช่น GitHub Pages) เท่านั้น DRM จึงจะทำงาน';
+        setMode('fairplay');
+        return;
+      }
+
+      const supports = [];
+      const hasWebKitFps = typeof window.WebKitMediaKeys !== 'undefined';
+      let hasFps = hasWebKitFps;
+      let hasWv = false;
+
+      if (navigator.requestMediaKeySystemAccess) {
+        try {
+          await navigator.requestMediaKeySystemAccess('com.apple.fps', [{
+            initDataTypes: ['skd'],
+            videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.4d002a"' }]
+          }]);
+          hasFps = true;
+        } catch (_) {}
+
+        try {
+          await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+            initDataTypes: ['cenc'],
+            videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.4d002a"' }]
+          }]);
+          hasWv = true;
+        } catch (_) {}
+      }
+
+      if (hasFps) supports.push('FairPlay');
+      if (hasWv) supports.push('Widevine');
+
+      if (supports.length > 0) {
